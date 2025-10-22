@@ -4,11 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using TMPro;
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
-using static UnityEngine.GraphicsBuffer;
 
 public class UniTaskExerciseManager : MonoBehaviour
 {
@@ -35,6 +33,9 @@ public class UniTaskExerciseManager : MonoBehaviour
     public Button animationCancelButton;
     public GameObject animationImage;
 
+    public Button saveButton;
+    public TMP_InputField dataInputField;
+
     public TextMeshProUGUI[] explainTexts;
 
     private static bool isFirst = true; 
@@ -56,7 +57,7 @@ public class UniTaskExerciseManager : MonoBehaviour
     }
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
+    async void Start()
     {   
         timerStartButton.onClick.AddListener(() => OnTimerStartClicked().Forget());
         timerStopButton.onClick.AddListener(() => OnTimerStopClicked());
@@ -73,7 +74,21 @@ public class UniTaskExerciseManager : MonoBehaviour
         animationResetButton.onClick.AddListener(() => OnAnimationResetClicked());
         animationCancelButton.onClick.AddListener(() => OnAnimationCancelClicked());
 
-        sceneLoadButton.onClick.AddListener(() => {return; } );
+        saveButton.onClick.AddListener(() => OnManualSaveClicked().Forget());
+        dataInputField.onValueChanged.AddListener(
+            (string var) =>
+            {
+                if (inputCts != null)
+                {
+                    inputCts.Cancel();
+                    inputCts.Dispose();
+                    inputCts = null;
+                }
+
+                OndataInputFieldValueChanged(var).Forget();
+            });
+
+        await AutoSave();
     }
 
     private void UpdateExplainText(int section, string msg)
@@ -407,5 +422,75 @@ public class UniTaskExerciseManager : MonoBehaviour
         }
 
         target.rotation = Quaternion.Euler(0f, 0f, initRot + angularVelocity * duration);
+    }
+
+    // Ex 5
+    private bool isManualSave = false;
+    private bool isAutoInputSave = false;
+    private float autoSaveInterval = 30f;
+    private float autoSaveTime = 0f;
+
+    private string saveData;
+
+    private CancellationTokenSource saveCts;
+
+    private void Update()
+    {
+        if (isManualSave)
+        {
+            autoSaveTime = 0f;
+            return;
+        }
+
+        autoSaveTime += Time.deltaTime;
+        if(autoSaveTime > autoSaveInterval)
+        {
+            AutoSave();
+            autoSaveTime = 0f;
+        }
+    }
+    
+    private async UniTaskVoid OnManualSaveClicked()
+    {
+        isManualSave = true;
+
+        UpdateExplainText(5, $"수동 저장 : {DateTime.Now}");
+        await UniTask.Delay(2000);
+
+        isManualSave = false;
+    }
+
+    private async UniTask AutoSave()
+    {
+        while(true)
+        {
+            saveCts = new CancellationTokenSource();
+
+            await UniTask.Delay(10000, cancellationToken: saveCts.Token);
+
+            if (isManualSave || isAutoInputSave)
+            {
+                autoSaveTime = 0f;
+                continue;
+            }
+
+            UpdateExplainText(5, $"Auto saved at {DateTime.Now}");
+        }
+    }
+
+    private CancellationTokenSource inputCts;
+
+    private async UniTaskVoid OndataInputFieldValueChanged(string str)
+    {
+        inputCts = new CancellationTokenSource();
+
+        await UniTask.Delay(3000, cancellationToken: inputCts.Token);
+
+        isAutoInputSave = true;
+
+        UpdateExplainText(5, $"입력 자동 저장 : {DateTime.Now} {str}");
+        await UniTask.Delay(2000);
+
+        isAutoInputSave = false;
     }
 }
